@@ -5,10 +5,10 @@ std_msgs/Header header
 # Body model type options: 'h36m', 'smpl', 'smplh', 'smplx'
 string body_model_type
 
-# Translation of root joint
-float64[] trans
-# Relative rotations of joints
-float64[] rots
+# Number of joints in rots (size of rots divided by 3)
+int16 num_joints
 
-#trans TODO: change to Point
-#rots TODO: change to Float64MultiArray
+# Translation of root joint
+geometry_msgs/Point trans
+# Relative rotations of joints (flattened list from (num_joints,3))
+float64[] rots
