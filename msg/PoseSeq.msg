@@ -6,7 +6,7 @@ std_msgs/Header header
 string body_model_type
 
 # Framerate of the motion capture data
-int32 framerate
+int16 framerate
 bool resampled
 
 # Translation of root joint
