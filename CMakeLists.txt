@@ -89,6 +89,11 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
+install(
+  DIRECTORY config
+  DESTINATION share/${PROJECT_NAME}
+)
+
 ament_export_dependencies(ament_cmake builtin_interfaces std_msgs geometry_msgs tf2 hiros_skeleton_msgs)
 
 ament_package()
