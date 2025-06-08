@@ -54,9 +54,16 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES builtin_interfaces std_msgs geometry_msgs
 )
 
-ament_export_dependencies(rosidl_default_runtime)
-
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
+
+add_library(${PROJECT_NAME}_lib src/Utils.cpp include/rt_hmp_interfaces/Utils.h)
+target_include_directories(${PROJECT_NAME}_lib PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include> ${EIGEN3_INCLUDE_DIRS})
+target_link_libraries(${PROJECT_NAME}_lib "${cpp_typesupport_target}")
+ament_target_dependencies(${PROJECT_NAME}_lib rclcpp std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3)
+
+ament_export_targets(${PROJECT_NAME}_lib HAS_LIBRARY_TARGET)
+ament_export_libraries(${PROJECT_NAME}_lib)
+ament_export_include_directories(include)
 
 add_executable(xsens2smpl
   src/main.cpp
@@ -76,8 +83,23 @@ target_link_libraries(xsens2smpl
   ${Python3_LIBRARIES}
   ${YAML_CPP_LIBRARIES}
   pybind11::embed
+  ${PROJECT_NAME}_lib
 )
-ament_target_dependencies(xsens2smpl rclcpp hiros_skeleton_msgs tf2 tf2_ros tf2_geometry_msgs)
+ament_target_dependencies(xsens2smpl rclcpp std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3)
+
+install(
+  FILES include/rt_hmp_interfaces/Utils.h
+  DESTINATION include/rt_hmp_interfaces
+)
+
+install(
+  TARGETS ${PROJECT_NAME}_lib
+  EXPORT ${PROJECT_NAME}_lib
+  LIBRARY DESTINATION lib
+  ARCHIVE DESTINATION lib
+  RUNTIME DESTINATION bin
+  INCLUDES DESTINATION include
+)
 
 install(
   TARGETS xsens2smpl
@@ -94,6 +116,6 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
-ament_export_dependencies(ament_cmake builtin_interfaces std_msgs geometry_msgs tf2 hiros_skeleton_msgs)
+ament_export_dependencies(rosidl_default_runtime ament_cmake builtin_interfaces)
 
 ament_package()

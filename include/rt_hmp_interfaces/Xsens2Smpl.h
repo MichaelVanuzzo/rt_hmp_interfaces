@@ -1,5 +1,5 @@
-#ifndef rt_hmp_interfaces_Xsens2Smpl_h
-#define rt_hmp_interfaces_Xsens2Smpl_h
+#ifndef RT_HMP_INTERFACES_XSENS2SMPL_H
+#define RT_HMP_INTERFACES_XSENS2SMPL_H
 
 #include <vector>
 #include <string>
@@ -16,12 +16,12 @@
 #include <geometry_msgs/msg/point.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 
+#include <hiros_skeleton_msgs/msg/marker.hpp>
+#include <hiros_skeleton_msgs/msg/link.hpp>
+#include <hiros_skeleton_msgs/msg/stamped_skeleton.hpp>
 #include "rt_hmp_interfaces/msg/human_pose.hpp"
-#include "hiros_skeleton_msgs/msg/marker.hpp"
-#include "hiros_skeleton_msgs/msg/link.hpp"
-#include "hiros_skeleton_msgs/msg/stamped_skeleton.hpp"
 
-namespace rt_hmp_interfaces
+namespace rt_hmp
 {
 
 class Xsens2Smpl : public rclcpp::Node
@@ -62,31 +62,15 @@ private:
   void initialize();
   void skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg);
 
-  void publish_human_pose(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
-                          const geometry_msgs::msg::Point& translation, const Eigen::MatrixX3d& smpl_joints);
+  void publish_smpl_human_pose(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
+                               const geometry_msgs::msg::Point& translation, const Eigen::MatrixX3d& smpl_joints);
 
   void publish_smpl_skeleton(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
                              Eigen::MatrixX3d& smpl_joints, const Eigen::Vector3d translation);
 
-  void publish_smpl_skeleton_tfs(const hiros_skeleton_msgs::msg::StampedSkeleton& skeleton);
-
-  static void add_smpl_skeleton_markers(hiros_skeleton_msgs::msg::StampedSkeleton& skeleton,
-                                        const Eigen::MatrixXd& markers, const Eigen::MatrixXd& angles,
-                                        const std::vector<std::string>& marker_names);
-  static void add_skeleton_links(hiros_skeleton_msgs::msg::StampedSkeleton& skeleton,
-                                 const std::vector<int>& marker_parents);
-
-  static void assign_pose_to_transform(geometry_msgs::msg::TransformStamped& tf, const std_msgs::msg::Header& header,
-                                       const std::string& frame_id_name, const geometry_msgs::msg::Pose& pose);
-  static void assign_centroid_from_markers(geometry_msgs::msg::Point& centroid,
-                                           const std::vector<hiros_skeleton_msgs::msg::Marker>& markers);
-  static void assign_interpolated_point(geometry_msgs::msg::Point& result, const geometry_msgs::msg::Point& p1,
-                                        const geometry_msgs::msg::Point& p2, double t);
-
-  static Eigen::Vector3d calculate_new_position(const geometry_msgs::msg::Pose& pose,
-                                                const Eigen::Vector3d& movement_direction, const double distance);
+  void publish_skeleton_tfs(const hiros_skeleton_msgs::msg::StampedSkeleton& skeleton);
 };
 
-}  // namespace rt_hmp_interfaces
+}  // namespace rt_hmp
 
 #endif

@@ -1,4 +1,5 @@
-#include <rt_hmp_interfaces/Xsens2Smpl.h>
+#include "rt_hmp_interfaces/Xsens2Smpl.h"
+#include "rt_hmp_interfaces/Utils.h"
 
 #include <yaml-cpp/yaml.h>
 
@@ -10,18 +11,18 @@
 
 namespace py = pybind11;
 
-rt_hmp_interfaces::Xsens2Smpl::Xsens2Smpl() : rclcpp::Node("xsens_2_smpl")
+rt_hmp::Xsens2Smpl::Xsens2Smpl() : rclcpp::Node("xsens_2_smpl")
 {
   initialize();
 }
 
-rt_hmp_interfaces::Xsens2Smpl::~Xsens2Smpl()
+rt_hmp::Xsens2Smpl::~Xsens2Smpl()
 {
   // Shutdown the Python interpreter
   py::finalize_interpreter();
 }
 
-void rt_hmp_interfaces::Xsens2Smpl::initialize()
+void rt_hmp::Xsens2Smpl::initialize()
 {
   RCLCPP_INFO(this->get_logger(), "Node xsens_to_smpl started");
 
@@ -100,7 +101,7 @@ void rt_hmp_interfaces::Xsens2Smpl::initialize()
   py::initialize_interpreter();
   RCLCPP_INFO(this->get_logger(), "Python interpreter initialized");
 
-  // Importa il modulo hmp_utils
+  // Import the hmp_utils module and retrieve SMPL constants
   auto hmp_utils_module = pybind11::module_::import("hmp_utils");
   auto smpl_constants = hmp_utils_module.attr("SmplConstants");
 
@@ -150,7 +151,7 @@ void rt_hmp_interfaces::Xsens2Smpl::initialize()
   RCLCPP_INFO(this->get_logger(), "Initialization complete.");
 }
 
-void rt_hmp_interfaces::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg)
+void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg)
 {
   // get translation from the first marker
   geometry_msgs::msg::Point translation = msg->markers[0].center.pose.position;
@@ -191,11 +192,12 @@ void rt_hmp_interfaces::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs:
   auto smpl_joints = py_smpl_ik_.attr("compute_ik")(py::EigenDRef<const Eigen::MatrixX3d>(mvn_to_smpl_markers_matrix),
                                                     smpl_joint_indices_,
                                                     false);  // false = ignore root joint
-                                                             // Convert smpl_joints to Eigen::MatrixX3f
+
+  // Convert smpl_joints to Eigen::MatrixX3f
   Eigen::MatrixX3d smpl_joints_matrix = smpl_joints.cast<Eigen::MatrixX3d>();
 
   // Publish the human pose
-  publish_human_pose(msg, translation, smpl_joints_matrix);
+  publish_smpl_human_pose(msg, translation, smpl_joints_matrix);
 
   // Publish the smpl skeleton if requested
   if (publish_smpl_skeleton_)
@@ -204,9 +206,9 @@ void rt_hmp_interfaces::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs:
   }
 }
 
-void rt_hmp_interfaces::Xsens2Smpl::publish_human_pose(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
-                                                       const geometry_msgs::msg::Point& translation,
-                                                       const Eigen::MatrixX3d& smpl_joints)
+void rt_hmp::Xsens2Smpl::publish_smpl_human_pose(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
+                                                 const geometry_msgs::msg::Point& translation,
+                                                 const Eigen::MatrixX3d& smpl_joints)
 {
   rt_hmp_interfaces::msg::HumanPose pose_msg;
   pose_msg.header = msg->header;
@@ -215,7 +217,7 @@ void rt_hmp_interfaces::Xsens2Smpl::publish_human_pose(const hiros_skeleton_msgs
   pose_msg.num_joints = smpl_joints.rows();
 
   // Convert the smpl_joints matrix into a flattened vector
-  pose_msg.rots.reserve(smpl_joints.size());
+  pose_msg.rots.resize(smpl_joints.size());
   for (int i = 0; i < smpl_joints.rows(); ++i)
   {
     for (int j = 0; j < smpl_joints.cols(); ++j)
@@ -224,12 +226,11 @@ void rt_hmp_interfaces::Xsens2Smpl::publish_human_pose(const hiros_skeleton_msgs
     }
   }
 
-  human_pose_publisher_->publish(std::move(pose_msg));
+  human_pose_publisher_->publish(pose_msg);
 }
 
-void rt_hmp_interfaces::Xsens2Smpl::publish_smpl_skeleton(
-    const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg, Eigen::MatrixX3d& smpl_joints,
-    const Eigen::Vector3d translation)
+void rt_hmp::Xsens2Smpl::publish_smpl_skeleton(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,
+                                               Eigen::MatrixX3d& smpl_joints, const Eigen::Vector3d translation)
 {
   // Compute forward kinematics to get marker positions (smpl_joints need to be non-const)
   auto smpl_markers =
@@ -244,8 +245,9 @@ void rt_hmp_interfaces::Xsens2Smpl::publish_smpl_skeleton(
   smpl_skeleton_msg.id = skeleton_id_;
 
   // Add markers and links to the skeleton
-  add_smpl_skeleton_markers(smpl_skeleton_msg, smpl_markers_matrix, smpl_joints, joint_names_);
-  add_skeleton_links(smpl_skeleton_msg, smpl_parents_);
+  add_skeleton_markers(smpl_skeleton_msg.markers, smpl_skeleton_msg.max_markers, smpl_markers_matrix, smpl_joints,
+                       joint_names_, true);
+  add_skeleton_links(smpl_skeleton_msg.markers, smpl_skeleton_msg.links, smpl_skeleton_msg.max_links, smpl_parents_);
 
   // Compute the centroid of marker positions
   assign_centroid_from_markers(smpl_skeleton_msg.bounding_box.center.pose.position, smpl_skeleton_msg.markers);
@@ -255,11 +257,11 @@ void rt_hmp_interfaces::Xsens2Smpl::publish_smpl_skeleton(
   // Publish the tf messages if requested
   if (publish_smpl_skeleton_tfs_)
   {
-    publish_smpl_skeleton_tfs(smpl_skeleton_msg);
+    publish_skeleton_tfs(smpl_skeleton_msg);
   }
 }
 
-void rt_hmp_interfaces::Xsens2Smpl::publish_smpl_skeleton_tfs(const hiros_skeleton_msgs::msg::StampedSkeleton& skeleton)
+void rt_hmp::Xsens2Smpl::publish_skeleton_tfs(const hiros_skeleton_msgs::msg::StampedSkeleton& skeleton)
 {
   geometry_msgs::msg::TransformStamped tf;
   std::string tf_name;
@@ -279,194 +281,4 @@ void rt_hmp_interfaces::Xsens2Smpl::publish_smpl_skeleton_tfs(const hiros_skelet
     assign_pose_to_transform(tf, skeleton.header, tf_name, link.center.pose);
     tf_broadcaster_->sendTransform(tf);
   }
-}
-
-void rt_hmp_interfaces::Xsens2Smpl::add_smpl_skeleton_markers(hiros_skeleton_msgs::msg::StampedSkeleton& skeleton,
-                                                              const Eigen::MatrixXd& markers,
-                                                              const Eigen::MatrixXd& angles,
-                                                              const std::vector<std::string>& marker_names)
-{
-  const size_t marker_count = markers.rows();
-  skeleton.markers.reserve(marker_count);
-
-  Eigen::Quaterniond orientation_quat;
-
-  // Create a StampedSkeletonMarker object for each marker and add it to the skeleton
-  for (size_t marker_idx = 0; marker_idx < marker_count; ++marker_idx)
-  {
-    hiros_skeleton_msgs::msg::Marker stamped_skeleton_marker;
-
-    stamped_skeleton_marker.id = marker_idx;
-
-    if (marker_idx < marker_names.size())
-    {
-      stamped_skeleton_marker.name = marker_names[marker_idx];
-    }
-    else
-    {
-      stamped_skeleton_marker.name = "joint_" + std::to_string(marker_idx);
-    }
-
-    // Set the position of the marker
-    stamped_skeleton_marker.center.pose.position.x = markers(marker_idx, 0);
-    stamped_skeleton_marker.center.pose.position.y = markers(marker_idx, 1);
-    stamped_skeleton_marker.center.pose.position.z = markers(marker_idx, 2);
-
-    // Compute the quaternion from the angles
-    double norm = angles.row(marker_idx).norm();
-    if (norm < 1e-10)
-    {  // Handle near-zero case
-      orientation_quat = Eigen::Quaterniond::Identity();
-    }
-    else
-    {
-      orientation_quat = Eigen::Quaterniond(Eigen::AngleAxisd(norm, angles.row(marker_idx).normalized()));
-    }
-
-    // Set the orientation of the marker
-    if (marker_idx == 0)
-    {
-      // Correct the orientation of the pelvis marker (SMPL uses a different orientation convention)
-      // quaternion_from_euler(0, -math.pi / 2, -math.pi / 2)
-      Eigen::Quaterniond orientation_offset = Eigen::AngleAxisd(-M_PI / 2, Eigen::Vector3d::UnitY()) *
-                                              Eigen::AngleAxisd(-M_PI / 2, Eigen::Vector3d::UnitZ());
-      Eigen::Quaterniond corrected_orientation = orientation_quat * orientation_offset;
-
-      stamped_skeleton_marker.center.pose.orientation.x = corrected_orientation.x();
-      stamped_skeleton_marker.center.pose.orientation.y = corrected_orientation.y();
-      stamped_skeleton_marker.center.pose.orientation.z = corrected_orientation.z();
-      stamped_skeleton_marker.center.pose.orientation.w = corrected_orientation.w();
-    }
-    else
-    {
-      stamped_skeleton_marker.center.pose.orientation.x = orientation_quat.x();
-      stamped_skeleton_marker.center.pose.orientation.y = orientation_quat.y();
-      stamped_skeleton_marker.center.pose.orientation.z = orientation_quat.z();
-      stamped_skeleton_marker.center.pose.orientation.w = orientation_quat.w();
-    }
-
-    skeleton.markers.push_back(stamped_skeleton_marker);
-  }
-
-  skeleton.max_markers = skeleton.markers.size();
-}
-
-void rt_hmp_interfaces::Xsens2Smpl::add_skeleton_links(hiros_skeleton_msgs::msg::StampedSkeleton& skeleton,
-                                                       const std::vector<int>& child_to_parent_list)
-{
-  // Create a map to find markers by their ID
-  std::unordered_map<int, std::vector<hiros_skeleton_msgs::msg::Marker>::iterator> marker_map;
-  for (auto it = skeleton.markers.begin(); it != skeleton.markers.end(); ++it)
-  {
-    marker_map[it->id] = it;
-  }
-
-  // Create a StampedSkeletonLink object for each link and add it to the skeleton
-  for (int child_idx = 0; static_cast<size_t>(child_idx) < child_to_parent_list.size(); ++child_idx)
-  {
-    int parent_idx = child_to_parent_list[child_idx];
-    if (parent_idx == -1)
-    {
-      continue;
-    }
-
-    // Find the parent and child markers
-    auto parent_it = marker_map.find(parent_idx);
-    auto child_it = marker_map.find(child_idx);
-    // If either marker is not found, skip this link
-    if (parent_it == marker_map.end() || child_it == marker_map.end())
-    {
-      continue;
-    }
-
-    const auto& parent_marker = *(parent_it->second);
-    const auto& child_marker = *(child_it->second);
-
-    // Create the link
-    hiros_skeleton_msgs::msg::Link link;
-    link.id = parent_idx * 1000 + child_idx;
-    link.name = parent_marker.name + "_" + child_marker.name;
-    link.parent_marker = parent_idx;
-    link.child_marker = child_idx;
-    assign_interpolated_point(link.center.pose.position, parent_marker.center.pose.position,
-                              child_marker.center.pose.position, 0.5);
-    link.center.pose.orientation = parent_marker.center.pose.orientation;
-
-    skeleton.links.push_back(link);
-  }
-
-  skeleton.max_links = skeleton.links.size();
-}
-
-void rt_hmp_interfaces::Xsens2Smpl::assign_pose_to_transform(geometry_msgs::msg::TransformStamped& tf,
-                                                             const std_msgs::msg::Header& header,
-                                                             const std::string& frame_id_name,
-                                                             const geometry_msgs::msg::Pose& pose)
-{
-  tf.header = header;
-  tf.child_frame_id = frame_id_name;
-
-  tf.transform.translation.x = pose.position.x;
-  tf.transform.translation.y = pose.position.y;
-  tf.transform.translation.z = pose.position.z;
-
-  tf.transform.rotation.x = pose.orientation.x;
-  tf.transform.rotation.y = pose.orientation.y;
-  tf.transform.rotation.z = pose.orientation.z;
-  tf.transform.rotation.w = pose.orientation.w;
-}
-
-void rt_hmp_interfaces::Xsens2Smpl::assign_centroid_from_markers(
-    geometry_msgs::msg::Point& centroid, const std::vector<hiros_skeleton_msgs::msg::Marker>& markers)
-{
-  centroid.x = 0.0;
-  centroid.y = 0.0;
-  centroid.z = 0.0;
-
-  // Check if markers vector is empty
-  if (markers.empty())
-  {
-    return;
-  }
-
-  // Sum up all coordinates
-  for (const auto& marker : markers)
-  {
-    centroid.x += marker.center.pose.position.x;
-    centroid.y += marker.center.pose.position.y;
-    centroid.z += marker.center.pose.position.z;
-  }
-
-  // Divide by the number of points to get the average
-  double num_markers = static_cast<double>(markers.size());
-  centroid.x /= num_markers;
-  centroid.y /= num_markers;
-  centroid.z /= num_markers;
-}
-
-void rt_hmp_interfaces::Xsens2Smpl::assign_interpolated_point(geometry_msgs::msg::Point& result,
-                                                              const geometry_msgs::msg::Point& p1,
-                                                              const geometry_msgs::msg::Point& p2, double t)
-{
-  result.x = p1.x + t * (p2.x - p1.x);
-  result.y = p1.y + t * (p2.y - p1.y);
-  result.z = p1.z + t * (p2.z - p1.z);
-}
-
-Eigen::Vector3d rt_hmp_interfaces::Xsens2Smpl::calculate_new_position(const geometry_msgs::msg::Pose& pose,
-                                                                      const Eigen::Vector3d& movement_direction,
-                                                                      const double distance)
-{
-  // Convert the pose orientation to a quaternion
-  Eigen::Quaterniond orientation(pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z);
-
-  // Rotate the direction vector by the quaternion
-  Eigen::Vector3d adjusted_direction = orientation * movement_direction;
-
-  // Calculate the new position by moving in the rotated direction by the specified distance
-  Eigen::Vector3d new_position(pose.position.x + adjusted_direction.x() * distance,
-                               pose.position.y + adjusted_direction.y() * distance,
-                               pose.position.z + adjusted_direction.z() * distance);
-
-  return new_position;
 }
