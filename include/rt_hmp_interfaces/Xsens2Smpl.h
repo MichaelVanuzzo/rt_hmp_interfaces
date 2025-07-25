@@ -12,6 +12,7 @@
 #include <tf2_ros/transform_broadcaster.h>
 
 #include <std_msgs/msg/header.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <geometry_msgs/msg/point.hpp>
 #include <geometry_msgs/msg/pose.hpp>
@@ -52,6 +53,11 @@ private:
   int smpl_left_hand_idx_;
   int smpl_right_hand_idx_;
 
+  // Correction factor handling
+  double correction_factor_;
+  bool correction_factor_received_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr correction_factor_subscriber_;
+
   rclcpp::Subscription<hiros_skeleton_msgs::msg::StampedSkeleton>::SharedPtr skeleton_subscriber_;
 
   rclcpp::Publisher<rt_hmp_interfaces::msg::HumanPose>::SharedPtr human_pose_publisher_;
@@ -60,6 +66,7 @@ private:
   std::shared_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
 
   void initialize();
+  void correction_factor_callback(const std_msgs::msg::Float64::SharedPtr msg);
   void skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg);
 
   void publish_smpl_human_pose(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg,

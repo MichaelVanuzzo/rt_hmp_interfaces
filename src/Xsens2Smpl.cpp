@@ -2,6 +2,8 @@
 #include "rt_hmp_interfaces/Utils.h"
 
 #include <yaml-cpp/yaml.h>
+#include <thread>
+#include <chrono>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/embed.h>
@@ -11,8 +13,46 @@
 
 namespace py = pybind11;
 
-rt_hmp::Xsens2Smpl::Xsens2Smpl() : rclcpp::Node("xsens_2_smpl")
+rt_hmp::Xsens2Smpl::Xsens2Smpl()
+  : rclcpp::Node("xsens_2_smpl"), correction_factor_(1.0), correction_factor_received_(false)
 {
+  RCLCPP_INFO(this->get_logger(), "Node xsens_to_smpl started - waiting for correction factor");
+
+  // Declare parameter for correction factor topic
+  this->declare_parameter("correction_factor_topic", "");
+
+  // Create subscription to correction factor topic
+  auto correction_factor_topic = this->get_parameter("correction_factor_topic").as_string();
+  if (!correction_factor_topic.empty())
+  {
+    correction_factor_subscriber_ = this->create_subscription<std_msgs::msg::Float64>(
+        correction_factor_topic, rclcpp::QoS(10).transient_local(),
+        std::bind(&Xsens2Smpl::correction_factor_callback, this, std::placeholders::_1));
+
+    // Wait for correction factor
+    RCLCPP_INFO(this->get_logger(), "Waiting for correction factor on topic: %s", correction_factor_topic.c_str());
+    while (!correction_factor_received_ && rclcpp::ok())
+    {
+      rclcpp::spin_some(this->get_node_base_interface());
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    if (correction_factor_received_)
+    {
+      RCLCPP_INFO(this->get_logger(), "Correction factor received: %f", correction_factor_);
+    }
+    else
+    {
+      RCLCPP_WARN(this->get_logger(), "Failed to receive correction factor, using default value: %f",
+                  correction_factor_);
+    }
+  }
+  else
+  {
+    RCLCPP_WARN(this->get_logger(), "No correction factor topic specified, using default value: %f",
+                correction_factor_);
+  }
+
   initialize();
 }
 
@@ -117,6 +157,15 @@ void rt_hmp::Xsens2Smpl::initialize()
 
   joint_names_ = smpl_constants.attr("JOINT_NAMES").cast<std::vector<std::string>>();
   smpl_offsets_ = smpl_offsets.cast<std::vector<std::vector<double>>>();
+
+  // Apply correction factor to smpl offsets
+  for (auto& offset : smpl_offsets_)
+  {
+    for (auto& value : offset)
+    {
+      value *= correction_factor_;
+    }
+  }
   smpl_parents_ = smpl_parents.cast<std::vector<int>>();
 
   for (const auto& [mvn_name, smpl_name] : mvn_names_to_smpl_names_mapping_)
@@ -142,13 +191,22 @@ void rt_hmp::Xsens2Smpl::initialize()
   auto right_hand_it = std::find(joint_names_.begin(), joint_names_.end(), "right_hand");
   smpl_right_hand_idx_ = right_hand_it != joint_names_.end() ? std::distance(joint_names_.begin(), right_hand_it) : -1;
 
-  py_smpl_fk_ = hmp_utils_module.attr("ForwardKinematics")(smpl_offsets, smpl_parents);
+  py_smpl_fk_ = hmp_utils_module.attr("ForwardKinematics")(smpl_offsets, smpl_parents,
+                                                           py::arg("correction_factor") = correction_factor_);
   py_smpl_fk_.attr("set_body_model_type")(body_model_type);
 
-  py_smpl_ik_ = hmp_utils_module.attr("InverseKinematics")(smpl_offsets, smpl_parents);
+  py_smpl_ik_ = hmp_utils_module.attr("InverseKinematics")(smpl_offsets, smpl_parents,
+                                                           py::arg("correction_factor") = correction_factor_);
   py_smpl_ik_.attr("set_body_model_type")(body_model_type);
 
   RCLCPP_INFO(this->get_logger(), "Initialization complete.");
+}
+
+void rt_hmp::Xsens2Smpl::correction_factor_callback(const std_msgs::msg::Float64::SharedPtr msg)
+{
+  correction_factor_ = msg->data;
+  correction_factor_received_ = true;
+  RCLCPP_INFO(this->get_logger(), "Correction factor received: %f", correction_factor_);
 }
 
 void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg)
