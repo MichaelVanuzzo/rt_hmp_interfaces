@@ -21,3 +21,11 @@ mvn2smpl_mapping:
   jLeftKnee: "left_knee"
   jLeftAnkle: "left_ankle"
   jLeftBallFoot: "left_foot"
+
+correction_pairs:
+  pelvis: "head"
+  pelvis: "neck"
+  right_knee: "right_ankle"
+  left_knee: "left_ankle"
+  left_shoulder: "left_elbow"
+  right_shoulder: "right_elbow"

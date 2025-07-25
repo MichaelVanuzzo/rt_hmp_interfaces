@@ -18,8 +18,11 @@ find_package(rosidl_default_generators REQUIRED)
 # Message type dependencies
 find_package(builtin_interfaces REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(hiros_skeleton_msgs REQUIRED)
+
+find_package(visualization_msgs REQUIRED) #TODO remove
 
 # TF dependencies
 find_package(tf2 REQUIRED)
@@ -59,7 +62,7 @@ rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typ
 add_library(${PROJECT_NAME}_lib src/Utils.cpp include/rt_hmp_interfaces/Utils.h)
 target_include_directories(${PROJECT_NAME}_lib PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include> ${EIGEN3_INCLUDE_DIRS})
 target_link_libraries(${PROJECT_NAME}_lib "${cpp_typesupport_target}")
-ament_target_dependencies(${PROJECT_NAME}_lib rclcpp std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3)
+ament_target_dependencies(${PROJECT_NAME}_lib rclcpp std_msgs std_srvs geometry_msgs tf2 tf2_ros tf2_geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3)
 
 ament_export_targets(${PROJECT_NAME}_lib HAS_LIBRARY_TARGET)
 ament_export_libraries(${PROJECT_NAME}_lib)
@@ -87,6 +90,28 @@ target_link_libraries(xsens2smpl
 )
 ament_target_dependencies(xsens2smpl rclcpp std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3)
 
+add_executable(xsens2smplCorrector
+  src/mainCorrector.cpp
+  src/Xsens2SmplCorrector.cpp
+)
+
+target_include_directories(xsens2smplCorrector
+  PRIVATE 
+  include
+  ${Python3_INCLUDE_DIRS}
+  ${YAML_CPP_INCLUDE_DIRS}
+  ${EIGEN3_INCLUDE_DIRS}
+)
+
+target_link_libraries(xsens2smplCorrector 
+  "${cpp_typesupport_target}"
+  ${Python3_LIBRARIES}
+  ${YAML_CPP_LIBRARIES}
+  pybind11::embed
+  ${PROJECT_NAME}_lib
+)
+ament_target_dependencies(xsens2smplCorrector rclcpp std_msgs std_srvs geometry_msgs hiros_skeleton_msgs Python3 yaml-cpp Eigen3 visualization_msgs)
+
 install(
   FILES include/rt_hmp_interfaces/Utils.h
   DESTINATION include/rt_hmp_interfaces
@@ -102,7 +127,7 @@ install(
 )
 
 install(
-  TARGETS xsens2smpl
+  TARGETS xsens2smpl xsens2smplCorrector
   DESTINATION lib/${PROJECT_NAME}
 )
 
