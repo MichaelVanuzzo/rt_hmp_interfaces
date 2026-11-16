@@ -44,6 +44,7 @@ Key parameters:
 - `mvn2smpl_mapping_file_path` (`string`): path to `mvn2smpl_mapping.yaml`
 - `correction_factor_topic` (`string`, optional): `std_msgs/Float64` topic; if non-empty (default `"correction_factor"` in `xsens2smpl.launch.py`), the node waits at startup until a scale factor is received. Set to `""` to skip calibration and use `1.0`
 - `timing_log_dir` (`string`, default `""`): if non-empty, logs callback timestamps to `<timing_log_dir>/xsens2smpl_callback_times.csv`
+- `use_sim_time` (`bool`, default `false` in launch files): use `/clock` simulation time (e.g., during `ros2 bag play --clock`)
 
 ### `xsens2smplCorrector`
 Computes the anthropometric `correction_factor` (`std_msgs/Float64`) over a configured listening window when triggered via `std_srvs/Trigger`.
