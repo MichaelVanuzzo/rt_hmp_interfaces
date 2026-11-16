@@ -19,6 +19,14 @@ def generate_launch_description():
     ld.add_action(declare_use_sim_time_arg)
     use_sim_time = LaunchConfiguration("use_sim_time")
 
+    declare_timing_log_dir_arg = DeclareLaunchArgument(
+        "timing_log_dir",
+        default_value="",
+        description="Optional directory for timing CSV logs (disabled if empty)",
+    )
+    ld.add_action(declare_timing_log_dir_arg)
+    timing_log_dir = LaunchConfiguration("timing_log_dir")
+
     xsens_package_directory = get_package_share_directory("rt_hmp_interfaces")
     mvn2smpl_mapping_file_path = os.path.join(xsens_package_directory, "config", "mvn2smpl_mapping.yaml")
 
@@ -36,6 +44,7 @@ def generate_launch_description():
             {"publish_smpl_skeleton_tfs": True},
             {"mvn2smpl_mapping_file_path": mvn2smpl_mapping_file_path},
             {"correction_factor_topic": "correction_factor"},
+            {"timing_log_dir": timing_log_dir},
             {"use_sim_time": ParameterValue(use_sim_time, value_type=bool)},
         ],
     )
