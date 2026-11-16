@@ -3,15 +3,19 @@
 
 namespace py = pybind11;
 
-rt_hmp::Xsens2SmplCorrector::Xsens2SmplCorrector() : rclcpp::Node("xsens_2_smpl")
+rt_hmp::Xsens2SmplCorrector::Xsens2SmplCorrector() : rclcpp::Node("xsens_2_smpl_corrector")
 {
   initialize();
 }
 
 rt_hmp::Xsens2SmplCorrector::~Xsens2SmplCorrector()
 {
-  // Shutdown the Python interpreter
-  py::finalize_interpreter();
+  // Shutdown the Python interpreter safely
+  if (Py_IsInitialized())
+  {
+    py::gil_scoped_acquire acquire;
+    py::finalize_interpreter();
+  }
 }
 
 void rt_hmp::Xsens2SmplCorrector::initialize()

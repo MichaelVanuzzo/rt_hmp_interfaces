@@ -4,6 +4,7 @@
 #include <yaml-cpp/yaml.h>
 #include <thread>
 #include <chrono>
+#include <filesystem>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/embed.h>
@@ -58,8 +59,19 @@ rt_hmp::Xsens2Smpl::Xsens2Smpl()
 
 rt_hmp::Xsens2Smpl::~Xsens2Smpl()
 {
-  // Shutdown the Python interpreter
-  py::finalize_interpreter();
+  if (callback_times_csv_.is_open())
+  {
+    callback_times_csv_.close();
+  }
+
+  // Shutdown the Python interpreter safely
+  // Only finalize if the interpreter is still initialized
+  if (Py_IsInitialized())
+  {
+    // Acquire the GIL before finalizing
+    py::gil_scoped_acquire acquire;
+    py::finalize_interpreter();
+  }
 }
 
 void rt_hmp::Xsens2Smpl::initialize()
@@ -73,6 +85,24 @@ void rt_hmp::Xsens2Smpl::initialize()
   this->declare_parameter("skeleton_id", -1);
   this->declare_parameter("publish_smpl_skeleton_tfs", false);
   this->declare_parameter("mvn2smpl_mapping_file_path", "");
+  this->declare_parameter("timing_log_dir", "");
+
+  // Optional timing CSV logging
+  auto timing_log_dir = rt_hmp::expand_user(this->get_parameter("timing_log_dir").as_string());
+  if (!timing_log_dir.empty())
+  {
+    std::filesystem::create_directories(timing_log_dir);
+    auto csv_path = std::filesystem::path(timing_log_dir) / "xsens2smpl_callback_times.csv";
+    callback_times_csv_.open(csv_path, std::ios::app);
+    if (callback_times_csv_.is_open())
+    {
+      RCLCPP_INFO(this->get_logger(), "Logging timing data to: %s", csv_path.c_str());
+    }
+    else
+    {
+      RCLCPP_WARN(this->get_logger(), "Unable to open %s for writing", csv_path.c_str());
+    }
+  }
 
   // Load the mapping file from mvn to smpl joints
   auto mapping_file_path = this->get_parameter("mvn2smpl_mapping_file_path").as_string();
@@ -191,6 +221,8 @@ void rt_hmp::Xsens2Smpl::initialize()
   auto right_hand_it = std::find(joint_names_.begin(), joint_names_.end(), "right_hand");
   smpl_right_hand_idx_ = right_hand_it != joint_names_.end() ? std::distance(joint_names_.begin(), right_hand_it) : -1;
 
+  mvn_to_smpl_markers_matrix_.resize(smpl_num_keypoints_, 3);
+
   py_smpl_fk_ = hmp_utils_module.attr("ForwardKinematics")(smpl_offsets, smpl_parents,
                                                            py::arg("correction_factor") = correction_factor_);
   py_smpl_fk_.attr("set_body_model_type")(body_model_type);
@@ -211,6 +243,8 @@ void rt_hmp::Xsens2Smpl::correction_factor_callback(const std_msgs::msg::Float64
 
 void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::StampedSkeleton::SharedPtr msg)
 {
+  int64_t starting_time = callback_times_csv_.is_open() ? this->now().nanoseconds() : 0;
+
   // get translation from the first marker
   geometry_msgs::msg::Point translation = msg->markers[0].center.pose.position;
 
@@ -219,35 +253,32 @@ void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::Stamp
   translation.y -= smpl_offsets_[0][1];
   translation.z -= smpl_offsets_[0][2];
 
-  // Initialize array to store the markers in smpl format
-  Eigen::MatrixX3d mvn_to_smpl_markers_matrix(smpl_num_keypoints_, 3);
-
   // Iterate over the markers in the mvn skeleton and map them to the smpl skeleton
   for (const auto& mvn_marker : msg->markers)
   {
     if (auto it = mvn_names_to_smpl_index_mapping_.find(mvn_marker.name); it != mvn_names_to_smpl_index_mapping_.end())
     {
       int smpl_marker_idx = it->second;
-      mvn_to_smpl_markers_matrix.row(smpl_marker_idx) = Eigen::Vector3d(
+      mvn_to_smpl_markers_matrix_.row(smpl_marker_idx) = Eigen::Vector3d(
           mvn_marker.center.pose.position.x, mvn_marker.center.pose.position.y, mvn_marker.center.pose.position.z);
 
       // Add left and right hand markers to the smpl markers based on the wrist markers orientation and position
       if (smpl_marker_idx == smpl_left_wrist_idx_)
       {
-        mvn_to_smpl_markers_matrix.row(smpl_left_hand_idx_) =
+        mvn_to_smpl_markers_matrix_.row(smpl_left_hand_idx_) =
             calculate_new_position(mvn_marker.center.pose, Eigen::Vector3d(0, 1, 0), 0.1);
       }
 
       if (smpl_marker_idx == smpl_right_wrist_idx_)
       {
-        mvn_to_smpl_markers_matrix.row(smpl_right_hand_idx_) =
+        mvn_to_smpl_markers_matrix_.row(smpl_right_hand_idx_) =
             calculate_new_position(mvn_marker.center.pose, Eigen::Vector3d(0, -1, 0), 0.1);
       }
     }
   }
 
   // Compute inverse kinematics
-  auto smpl_joints = py_smpl_ik_.attr("compute_ik")(py::EigenDRef<const Eigen::MatrixX3d>(mvn_to_smpl_markers_matrix),
+  auto smpl_joints = py_smpl_ik_.attr("compute_ik")(py::EigenDRef<const Eigen::MatrixX3d>(mvn_to_smpl_markers_matrix_),
                                                     smpl_joint_indices_,
                                                     false);  // false = ignore root joint
 
@@ -256,6 +287,13 @@ void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::Stamp
 
   // Publish the human pose
   publish_smpl_human_pose(msg, translation, smpl_joints_matrix);
+
+  if (callback_times_csv_.is_open())
+  {
+    int64_t ending_time = this->now().nanoseconds();
+    int64_t timestamp = rclcpp::Time(msg->header.stamp).nanoseconds();
+    callback_times_csv_ << timestamp << "," << starting_time << "," << ending_time << "\n";
+  }
 
   // Publish the smpl skeleton if requested
   if (publish_smpl_skeleton_)

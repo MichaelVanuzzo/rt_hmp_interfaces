@@ -22,7 +22,7 @@ find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(hiros_skeleton_msgs REQUIRED)
 
-find_package(visualization_msgs REQUIRED) #TODO remove
+find_package(visualization_msgs REQUIRED)
 
 # TF dependencies
 find_package(tf2 REQUIRED)

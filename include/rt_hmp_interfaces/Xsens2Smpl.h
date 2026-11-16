@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <unordered_map>
+#include <fstream>
 
 #include <Eigen/Dense>
 #include <pybind11/pybind11.h>
@@ -53,6 +54,8 @@ private:
   int smpl_left_hand_idx_;
   int smpl_right_hand_idx_;
 
+  Eigen::MatrixX3d mvn_to_smpl_markers_matrix_;
+
   // Correction factor handling
   double correction_factor_;
   bool correction_factor_received_;
@@ -64,6 +67,9 @@ private:
   rclcpp::Publisher<hiros_skeleton_msgs::msg::StampedSkeleton>::SharedPtr smpl_skeleton_publisher_;
 
   std::shared_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+
+  // Optional timing log stream
+  std::ofstream callback_times_csv_;
 
   void initialize();
   void correction_factor_callback(const std_msgs::msg::Float64::SharedPtr msg);
