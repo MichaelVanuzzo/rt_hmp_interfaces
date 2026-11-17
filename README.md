@@ -1,6 +1,6 @@
 # rt_hmp_interfaces
 
-ROS 2 interfaces and pose-adaptation nodes for the **RT-HMP** (Real-Time Human Motion Prediction) framework.
+ROS 2 interfaces and pose-adaptation nodes for the [**RT-HMP**](https://github.com/MichaelVanuzzo/rt-hmp) (Real-Time Human Motion Prediction) framework.
 
 This package provides:
 - Custom ROS 2 messages (`HumanPose.msg`, `HumanPoseSeq.msg`) for unified human pose representation.
@@ -80,6 +80,24 @@ ros2 service call /pose_estimation/start_computing_correction std_srvs/srv/Trigg
 ```
 
 To run `xsens2smpl` without waiting for calibration, set `correction_factor_topic` to `""` (uses default scale `1.0`).
+
+## Citation
+
+If you use this package or the RT-HMP framework, please cite:
+
+```bibtex
+@article{vanuzzo2026rthmp,
+  title   = {RT-HMP: A Modular and Extensible Framework for Real-Time Human Motion Prediction},
+  author  = {Vanuzzo, Michael and Amadio, Fabio and Guidolin, Mattia and Ivaldi, Serena and Reggiani, Monica},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {11},
+  number  = {11},
+  pages   = {13207--13214},
+  month   = {nov},
+  year    = {2026},
+  doi     = {10.1109/LRA.2026.3737043}
+}
+```
 
 ## License
 

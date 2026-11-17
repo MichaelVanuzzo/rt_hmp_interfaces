@@ -17,7 +17,7 @@ namespace py = pybind11;
 rt_hmp::Xsens2Smpl::Xsens2Smpl()
   : rclcpp::Node("xsens_2_smpl"), correction_factor_(1.0), correction_factor_received_(false)
 {
-  RCLCPP_INFO(this->get_logger(), "Node xsens_to_smpl started - waiting for correction factor");
+  RCLCPP_INFO(this->get_logger(), "Node xsens_2_smpl started - waiting for correction factor");
 
   // Declare parameter for correction factor topic
   this->declare_parameter("correction_factor_topic", "");
@@ -76,7 +76,7 @@ rt_hmp::Xsens2Smpl::~Xsens2Smpl()
 
 void rt_hmp::Xsens2Smpl::initialize()
 {
-  RCLCPP_INFO(this->get_logger(), "Node xsens_to_smpl started");
+  RCLCPP_INFO(this->get_logger(), "Node xsens_2_smpl started");
 
   // Declare parameters
   this->declare_parameter("input_mvn_skeleton_topic", "");
@@ -282,7 +282,7 @@ void rt_hmp::Xsens2Smpl::skeleton_callback(const hiros_skeleton_msgs::msg::Stamp
                                                     smpl_joint_indices_,
                                                     false);  // false = ignore root joint
 
-  // Convert smpl_joints to Eigen::MatrixX3f
+  // Convert smpl_joints to Eigen::MatrixX3d
   Eigen::MatrixX3d smpl_joints_matrix = smpl_joints.cast<Eigen::MatrixX3d>();
 
   // Publish the human pose

@@ -20,7 +20,7 @@ rt_hmp::Xsens2SmplCorrector::~Xsens2SmplCorrector()
 
 void rt_hmp::Xsens2SmplCorrector::initialize()
 {
-  RCLCPP_INFO(this->get_logger(), "Node xsens_to_smpl_corrector started");
+  RCLCPP_INFO(this->get_logger(), "Node xsens_2_smpl_corrector started");
 
   // Declare parameters
   this->declare_parameter("input_mvn_skeleton_topic", "");
@@ -275,7 +275,7 @@ void rt_hmp::Xsens2SmplCorrector::skeleton_callback(const hiros_skeleton_msgs::m
                                                     smpl_joint_indices_,
                                                     false);  // false = ignore root joint
 
-  // Convert smpl_joints to Eigen::MatrixX3f
+  // Convert smpl_joints to Eigen::MatrixX3d
   Eigen::MatrixX3d smpl_joints_matrix = smpl_joints.cast<Eigen::MatrixX3d>();
 
   // Compute forward kinematics to get marker positions (smpl_joints need to be non-const)
