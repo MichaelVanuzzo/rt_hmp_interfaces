@@ -18,17 +18,17 @@ This package provides:
 
 ### `HumanPose.msg`
 Represents a single human body pose at a given timestamp:
-- `std_msgs/Header header` — timestamp and reference frame ID
-- `string body_model_type` — body model identifier (`'h36m'`, `'smpl'`, `'smplh'`, `'smplx'`)
-- `int16 num_joints` — number of joints (`rots.size() / 3`)
-- `geometry_msgs/Point trans` — 3D translation of the root joint
-- `float64[] rots` — flattened joint rotations of size `(num_joints * 3)`
+- `std_msgs/Header header`: timestamp and reference frame ID
+- `string body_model_type`: body model identifier (`'h36m'`, `'smpl'`, `'smplh'`, `'smplx'`)
+- `int16 num_joints`: number of joints (`rots.size() / 3`)
+- `geometry_msgs/Point trans`: 3D translation of the root joint
+- `float64[] rots`: flattened joint rotations of size `(num_joints * 3)`
 
 ### `HumanPoseSeq.msg`
 Represents a sequence of human poses over time:
-- `std_msgs/Header header` — timestamp and reference frame ID
-- `int16 framerate` — sequence framerate (Hz)
-- `HumanPose[] poses` — array of `HumanPose` messages
+- `std_msgs/Header header`: timestamp and reference frame ID
+- `int16 framerate`: sequence framerate (Hz)
+- `HumanPose[] poses`: array of `HumanPose` messages
 
 ## Nodes
 
@@ -101,4 +101,4 @@ If you use this package or the RT-HMP framework, please cite:
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0; see [LICENSE](LICENSE).
